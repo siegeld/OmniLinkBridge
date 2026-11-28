@@ -49,6 +49,7 @@
     <Reference Include="System.Core" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="AreaReadinessTest.cs" />
     <Compile Include="ExtensionTest.cs" />
     <Compile Include="Mock\MockOmniLinkII.cs" />
     <Compile Include="Mock\SendCommandEventArgs.cs" />

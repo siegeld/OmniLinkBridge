@@ -33,6 +33,7 @@ namespace OmniLinkBridge.Modules
         private IManagedMqttClient MqttClient { get; set; }
         private bool ControllerConnected { get; set; }
         private MessageProcessor MessageProcessor { get; set; }
+        private AreaReadiness Readiness { get; } = new AreaReadiness();
 
         private Dictionary<string, int> AudioSources { get; set; } = new Dictionary<string, int>();
 
@@ -582,6 +583,7 @@ namespace OmniLinkBridge.Modules
                 clsZone zone = OmniLink.Controller.Zones[MSG.ObjectNumber(i)];
                 zone.CopyExtendedStatus(MSG, i);
                 PublishAsync(zone.ToTopic(Topic.state), zone.ToState());
+                PublishAreaReadiness(zone);
             }
         }
 
@@ -591,6 +593,7 @@ namespace OmniLinkBridge.Modules
                 return;
 
             PublishZoneState(e.Zone);
+            PublishAreaReadiness(e.Zone);
         }
 
         private void Omnilink_OnUnitStatus(object sender, UnitStatusEventArgs e)
@@ -669,29 +672,34 @@ namespace OmniLinkBridge.Modules
 
         private void PublishAreaState(clsArea area)
         {
+            bool ready = AreaReadiness.IsReady(OmniLink.Controller, area);
+
             PublishAsync(area.ToTopic(Topic.state), area.ToState());
             PublishAsync(area.ToTopic(Topic.basic_state), area.ToBasicState());
-            PublishAsync(area.ToTopic(Topic.json_state), area.ToJsonState(AreaReadyToArm(area)));
+            PublishAsync(area.ToTopic(Topic.json_state), area.ToJsonState(ready));
+            Readiness.Published(area.Number, ready);
         }
 
-        // An area is "ready to arm" when every zone assigned to it is secure.
-        // A zone blocks arming when it is not_ready (Status bit 0) and not
-        // bypassed (Status bit 5) — a bypassed zone is intentionally skipped by
-        // the panel and does not prevent arming.
-        private bool AreaReadyToArm(clsArea area)
+        // A zone change can flip its area's "ready to arm" without any area
+        // status event, so recompute it here and republish the area state when
+        // it flips. Without this a door that closed after the last area event
+        // left the area reading not ready until the next arm or disarm.
+        private void PublishAreaReadiness(clsZone zone)
         {
-            for (ushort i = 1; i <= OmniLink.Controller.Zones.Count; i++)
+            if (zone.Area < 1 || zone.Area > OmniLink.Controller.Areas.Count)
+                return;
+
+            clsArea area = OmniLink.Controller.Areas[zone.Area];
+
+            // Same rule as PublishAreas: unconfigured areas beyond the first are not published
+            if (zone.Area > 1 && area.DefaultProperties == true)
+                return;
+
+            if (Readiness.Changed(area.Number, AreaReadiness.IsReady(OmniLink.Controller, area)))
             {
-                clsZone zone = OmniLink.Controller.Zones[i];
-
-                if (zone.Area != area.Number)
-                    continue;
-
-                if (zone.Status.IsBitSet(0) && !zone.Status.IsBitSet(5))
-                    return false;
+                log.Debug("Area {area} ready to arm changed on zone {zone}", area.Number, zone.Number);
+                PublishAreaState(area);
             }
-
-            return true;
         }
 
         private void PublishZoneState(clsZone zone)

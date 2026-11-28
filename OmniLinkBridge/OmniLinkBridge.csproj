@@ -93,6 +93,7 @@
     <Compile Include="MQTT\AreaCommandCode.cs" />
     <Compile Include="MQTT\Parser\AreaCommands.cs" />
     <Compile Include="MQTT\AreaState.cs" />
+    <Compile Include="MQTT\AreaReadiness.cs" />
     <Compile Include="MQTT\Availability.cs" />
     <Compile Include="MQTT\HomeAssistant\BinarySensor.cs" />
     <Compile Include="MQTT\Parser\CommandTypes.cs" />
